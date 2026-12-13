@@ -5,3 +5,5 @@ build/
 dist/
 *.spec
 settings.json
+vendor/
+release/

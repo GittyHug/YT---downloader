@@ -79,10 +79,20 @@ def video_size_estimate(data, quality):
 
 
 def thumbnail_url(video_id, fallback):
-    """YouTube's mqdefault thumbnail is a small 16:9 picture, quick to load."""
+    """YouTube's hqdefault thumbnail is 480 wide, sharp enough for the big stage."""
     if video_id:
-        return f"https://i.ytimg.com/vi/{video_id}/mqdefault.jpg"
+        return f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
     return fallback
+
+
+def to_widescreen(image):
+    """Cut off the black bars YouTube adds, so the picture is a clean 16:9."""
+    width, height = image.size
+    wanted = int(width * 9 / 16)
+    if height > wanted:
+        top = (height - wanted) // 2
+        image = image.crop((0, top, width, top + wanted))
+    return image
 
 
 def fetch_image(url):
@@ -92,7 +102,8 @@ def fetch_image(url):
     try:
         request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(request, timeout=10) as response:
-            return Image.open(io.BytesIO(response.read())).convert("RGB")
+            picture = Image.open(io.BytesIO(response.read())).convert("RGB")
+        return to_widescreen(picture)
     except Exception:
         return None
 

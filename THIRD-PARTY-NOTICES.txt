@@ -1,0 +1,37 @@
+YT Downloader - third-party notices
+
+This app is built on the free software below. Thank you to everyone who makes it.
+
+yt-dlp
+  Does the downloading from YouTube.
+  License: The Unlicense (public domain)
+  https://github.com/yt-dlp/yt-dlp
+
+FFmpeg (ffmpeg.exe and ffprobe.exe, included in the release zip)
+  Converts audio, joins video and sound, and cuts clips.
+  License: GNU GPL version 3 (this is the license of the build included here).
+  Source code and license text: https://ffmpeg.org/download.html
+  Windows builds: https://www.gyan.dev/ffmpeg/builds/
+
+customtkinter
+  The modern window and buttons.
+  License: MIT
+  https://github.com/TomSchimansky/CustomTkinter
+
+Pillow
+  Shows the thumbnail pictures.
+  License: HPND (MIT-CMU style)
+  https://python-pillow.org/
+
+mutagen
+  Writes cover art and tags into audio files.
+  License: GNU GPL version 2 or later
+  https://github.com/quodlibet/mutagen
+
+Python and Tcl/Tk
+  Run the app and draw the window.
+  License: Python Software Foundation License; Tcl/Tk license
+  https://www.python.org/
+
+Each project's license applies to its own part. This file is a courtesy list,
+not legal advice.

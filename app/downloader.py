@@ -1,10 +1,36 @@
 import os
+import shutil
+import sys
 
 import yt_dlp
 from yt_dlp.utils import download_range_func
 
 # Video resolutions the window offers. "Best" means the highest quality available.
 VIDEO_HEIGHTS = {"1080p": 1080, "720p": 720, "480p": 480, "Best": None}
+
+
+def ffmpeg_folder():
+    """
+    Find a bundled ffmpeg.exe, so people don't have to install FFmpeg themselves.
+
+    In the exe it looks next to the exe, then inside it. From source it looks in
+    the project folder and its vendor folder. Returns None if nothing is found.
+    """
+    folders = []
+    if getattr(sys, "frozen", False):
+        folders += [os.path.dirname(sys.executable), getattr(sys, "_MEIPASS", "")]
+    else:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        folders += [root, os.path.join(root, "vendor")]
+    for folder in folders:
+        if folder and os.path.isfile(os.path.join(folder, "ffmpeg.exe")):
+            return folder
+    return None
+
+
+def ffmpeg_available() -> bool:
+    """True if FFmpeg is bundled with the app or installed on the PC."""
+    return ffmpeg_folder() is not None or shutil.which("ffmpeg") is not None
 
 
 def parse_time(text):
@@ -155,6 +181,10 @@ def download_media(
         "remote_components": ["ejs:github"],
         "noprogress": True,
     }
+
+    bundled = ffmpeg_folder()
+    if bundled:
+        options["ffmpeg_location"] = bundled
 
     if mode == "video":
         options["merge_output_format"] = fmt

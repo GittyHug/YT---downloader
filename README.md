@@ -21,7 +21,15 @@ A small Windows desktop app. Paste a YouTube link, see a preview, pick **Audio**
 
 Only download content you own, Creative Commons videos, or anything you have permission to download. YouTube's terms do not allow downloading without permission.
 
-## Setup (once)
+## Download (Windows)
+
+1. Go to the [latest release](https://github.com/GittyHug/YT---downloader/releases/latest) and download the zip.
+2. Unzip it. Keep `YT Downloader.exe`, `ffmpeg.exe` and `ffprobe.exe` together in the same folder.
+3. Double-click `YT Downloader.exe`. No Python and no FFmpeg install needed.
+
+Windows may say **"Windows protected your PC"** because the app is not signed. Click **More info**, then **Run anyway**.
+
+## Run from source
 
 1. Install [Python](https://www.python.org/downloads/) 3.10 or newer. Tick **Add Python to PATH**.
 2. Install FFmpeg. In a terminal run `winget install ffmpeg`, then close and reopen the terminal (restart VS Code if you use it).
@@ -44,7 +52,15 @@ pip install pyinstaller
 pyinstaller --clean --onefile --windowed --collect-all customtkinter --icon assets/icon.ico --add-data "assets/icon.ico;assets" --name "YT Downloader" main.py
 ```
 
-Your app appears in the `dist` folder. FFmpeg still has to be installed on the PC, because the exe does not carry it.
+Your app appears in the `dist` folder. The exe does not carry FFmpeg inside it. The app looks for `ffmpeg.exe` next to itself first, then in a `vendor` folder, then on your PC's normal FFmpeg install.
+
+To make a full release zip with FFmpeg included, put `ffmpeg.exe` and `ffprobe.exe` in a `vendor` folder and run:
+
+```
+powershell -ExecutionPolicy Bypass -File .\build_release.ps1
+```
+
+The zip appears in the `release` folder.
 
 ## Good to know
 
@@ -70,6 +86,8 @@ app/preview.py          looks up title, thumbnail, length and sizes
 app/validators.py       link and folder checks
 app/settings.py         remembers your choices (saved in AppData)
 assets/icon.ico         the app icon
+build_release.ps1       builds the exe and packs the release zip
+THIRD-PARTY-NOTICES.txt credits and licences for bundled parts
 tests/                  simple tests
 ```
 
