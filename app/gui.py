@@ -10,8 +10,8 @@ from tkinter import filedialog
 import customtkinter as ctk
 from PIL import Image
 
-from app.downloader import download_audio, parse_time
-from app.preview import fetch_preview, format_bytes
+from app.downloader import download_media, parse_time
+from app.preview import fetch_preview, format_bytes, video_size_estimate
 from app.settings import load_settings, save_settings
 from app.validators import folder_is_writable, is_youtube_link
 
@@ -32,6 +32,11 @@ TITLE_FONT = "Bahnschrift"
 BODY_FONT = "Segoe UI"
 SEGMENTS = 36
 THUMB_W, THUMB_H = 160, 90
+
+AUDIO_FORMATS = ["MP3", "M4A", "WAV"]
+VIDEO_FORMATS = ["MP4", "MKV"]
+AUDIO_QUALITIES = ["128", "192", "320"]
+VIDEO_QUALITIES = ["1080p", "720p", "480p", "Best"]
 
 EMPTY_LOG = "Nothing yet. Finished downloads show up here."
 EMPTY_TITLE = "No video yet"
@@ -86,7 +91,7 @@ class Meter(tk.Canvas):
 class App(ctk.CTk):
     def __init__(self):
         super().__init__()
-        self.title("YT Audio Downloader")
+        self.title("YT Downloader")
         self.geometry("680x850")
         self.minsize(600, 810)
         self.configure(fg_color=INK)
@@ -94,8 +99,20 @@ class App(ctk.CTk):
 
         saved = load_settings()
         self.folder = tk.StringVar(value=saved["folder"])
-        self.fmt = tk.StringVar(value=str(saved["format"]).upper())
-        self.quality = tk.StringVar(value=str(saved.get("quality", "192")))
+        self.mode = tk.StringVar(value="Video" if saved.get("mode") == "video" else "Audio")
+        self.choices = {
+            "Audio": {
+                "fmt": str(saved["format"]).upper(),
+                "quality": str(saved.get("quality", "192")),
+            },
+            "Video": {
+                "fmt": str(saved.get("video_format", "mp4")).upper(),
+                "quality": str(saved.get("video_quality", "1080p")),
+            },
+        }
+        self.fmt = tk.StringVar(value=self.choices[self.mode.get()]["fmt"])
+        self.quality = tk.StringVar(value=self.choices[self.mode.get()]["quality"])
+        self.preview_data = None
         self.busy = False
         self.log_empty = True
         self.last_clip = None  # the last link auto-filled or downloaded
@@ -120,14 +137,24 @@ class App(ctk.CTk):
         wrap = ctk.CTkFrame(self, fg_color="transparent")
         wrap.pack(fill="both", expand=True, padx=32, pady=28)
 
+        header = ctk.CTkFrame(wrap, fg_color="transparent")
+        header.pack(fill="x", pady=(0, 22))
+        titles = ctk.CTkFrame(header, fg_color="transparent")
+        titles.pack(side="left")
         ctk.CTkLabel(
-            wrap, text="YT Audio Downloader",
+            titles, text="YT Downloader",
             font=(TITLE_FONT, 30, "bold"), text_color=TEXT,
         ).pack(anchor="w")
         ctk.CTkLabel(
-            wrap, text="Paste a link, get an audio file.",
+            titles, text="Paste a link, get audio or video.",
             font=(BODY_FONT, 14), text_color=MUTED,
-        ).pack(anchor="w", pady=(0, 22))
+        ).pack(anchor="w")
+        ctk.CTkSegmentedButton(
+            header, values=["Audio", "Video"], variable=self.mode, command=self.on_mode,
+            height=36, font=(BODY_FONT, 14, "bold"), text_color=TEXT,
+            fg_color=PANEL, selected_color=SELECTED, selected_hover_color=SELECTED,
+            unselected_color=PANEL, unselected_hover_color=EDGE,
+        ).pack(side="right", anchor="n")
 
         # Link
         link_row = ctk.CTkFrame(wrap, fg_color="transparent")
@@ -181,22 +208,28 @@ class App(ctk.CTk):
         ctk.CTkLabel(
             options, text="Format", font=(BODY_FONT, 13), text_color=MUTED,
         ).pack(side="left")
-        ctk.CTkSegmentedButton(
-            options, values=["MP3", "M4A", "WAV"], variable=self.fmt,
+        audio = self.mode.get() == "Audio"
+        self.fmt_buttons = ctk.CTkSegmentedButton(
+            options, values=AUDIO_FORMATS if audio else VIDEO_FORMATS, variable=self.fmt,
             height=34, font=(BODY_FONT, 13), text_color=TEXT,
             fg_color=PANEL, selected_color=SELECTED, selected_hover_color=SELECTED,
             unselected_color=PANEL, unselected_hover_color=EDGE,
-        ).pack(side="left", padx=(10, 28))
-        ctk.CTkLabel(
-            options, text="Quality (kbps)", font=(BODY_FONT, 13), text_color=MUTED,
-        ).pack(side="left")
-        ctk.CTkOptionMenu(
-            options, values=["128", "192", "320"], variable=self.quality,
+        )
+        self.fmt_buttons.pack(side="left", padx=(10, 28))
+        self.quality_label = ctk.CTkLabel(
+            options, text="Quality (kbps)" if audio else "Resolution",
+            font=(BODY_FONT, 13), text_color=MUTED,
+        )
+        self.quality_label.pack(side="left")
+        self.quality_menu = ctk.CTkOptionMenu(
+            options, values=AUDIO_QUALITIES if audio else VIDEO_QUALITIES,
+            variable=self.quality, command=lambda value: self.refresh_size(),
             width=86, height=34, font=(BODY_FONT, 13), text_color=TEXT,
             fg_color=PANEL, button_color=EDGE, button_hover_color=SELECTED,
             dropdown_fg_color=PANEL, dropdown_text_color=TEXT,
             dropdown_hover_color=EDGE,
-        ).pack(side="left", padx=(10, 0))
+        )
+        self.quality_menu.pack(side="left", padx=(10, 0))
 
         # Trim
         trim_row = ctk.CTkFrame(wrap, fg_color="transparent")
@@ -314,6 +347,34 @@ class App(ctk.CTk):
         self.log_box.insert("1.0", line + "\n")
         self.log_box.configure(state="disabled")
 
+    def on_mode(self, new_mode: str) -> None:
+        """Audio or Video was clicked: keep the old mode's picks, load the new mode's."""
+        old_mode = "Video" if new_mode == "Audio" else "Audio"
+        self.choices[old_mode] = {"fmt": self.fmt.get(), "quality": self.quality.get()}
+        self.fmt.set(self.choices[new_mode]["fmt"])
+        self.quality.set(self.choices[new_mode]["quality"])
+
+        audio = new_mode == "Audio"
+        self.fmt_buttons.configure(values=AUDIO_FORMATS if audio else VIDEO_FORMATS)
+        self.fmt_buttons.set(self.fmt.get())
+        self.quality_menu.configure(values=AUDIO_QUALITIES if audio else VIDEO_QUALITIES)
+        self.quality_label.configure(text="Quality (kbps)" if audio else "Resolution")
+        self.refresh_size()
+
+    def refresh_size(self) -> None:
+        """Show the length and the estimated download size for the current mode."""
+        data = self.preview_data
+        if not data or data["count"]:
+            return
+        if self.mode.get() == "Video":
+            size = video_size_estimate(data, self.quality.get())
+        else:
+            size = data.get("size")
+        extra = data["duration"]
+        if size:
+            extra += "    About " + format_bytes(size) + " to download"
+        self.card_extra.configure(text=extra.strip())
+
     def set_icon(self) -> None:
         """Use assets/icon.ico for the window, both from source and inside the exe."""
         root = getattr(
@@ -394,6 +455,7 @@ class App(ctk.CTk):
             return
 
         self.preview_url = url
+        self.preview_data = None
         self.preview_is_playlist = False
         self.preview_token += 1
         token = self.preview_token
@@ -415,6 +477,7 @@ class App(ctk.CTk):
             return  # a newer link was pasted while this one was loading
 
         self.preview_is_playlist = bool(data and data["count"])
+        self.preview_data = data
 
         if data is None:
             self.thumb_label.configure(image=self.blank_thumb)
@@ -440,13 +503,11 @@ class App(ctk.CTk):
         if data["count"]:
             self.card_extra.configure(text=f"{data['count']} videos in this playlist")
         else:
-            extra = data["duration"]
-            if data.get("size"):
-                extra += "    About " + format_bytes(data["size"]) + " to download"
-            self.card_extra.configure(text=extra.strip())
+            self.refresh_size()
 
     def reset_preview(self) -> None:
         self.preview_url = None
+        self.preview_data = None
         self.preview_is_playlist = False
         self.preview_token += 1
         self.thumb_label.configure(image=self.blank_thumb)
@@ -474,6 +535,7 @@ class App(ctk.CTk):
             self.set_status("Can't save to that folder. Pick another one with Browse.", RED)
             return
 
+        mode = self.mode.get().lower()
         fmt = self.fmt.get().lower()
         quality = self.quality.get()
 
@@ -495,7 +557,12 @@ class App(ctk.CTk):
                 self.set_status("The end time has to come after the start time.", RED)
                 return
 
-        save_settings(folder, fmt, quality)
+        self.choices[self.mode.get()] = {"fmt": self.fmt.get(), "quality": self.quality.get()}
+        audio_pick, video_pick = self.choices["Audio"], self.choices["Video"]
+        save_settings(
+            folder, audio_pick["fmt"].lower(), audio_pick["quality"],
+            mode, video_pick["fmt"].lower(), video_pick["quality"],
+        )
 
         trimming = (start or 0) > 0 or end is not None
         self.busy = True
@@ -510,13 +577,13 @@ class App(ctk.CTk):
         else:
             self.set_status("Starting...", MUTED)
         threading.Thread(
-            target=self.worker, args=(url, folder, fmt, quality, start, end), daemon=True
+            target=self.worker, args=(url, folder, mode, fmt, quality, start, end), daemon=True
         ).start()
 
-    def worker(self, url, folder, fmt, quality, start=None, end=None) -> None:
+    def worker(self, url, folder, mode, fmt, quality, start=None, end=None) -> None:
         try:
-            download_audio(
-                url, folder, fmt, quality, start=start, end=end,
+            download_media(
+                url, folder, mode, fmt, quality, start=start, end=end,
                 on_progress=lambda p: self.after(0, self.show_progress, p),
                 on_status=lambda s: self.after(0, self.set_status, s, MUTED),
                 on_stats=lambda s: self.after(0, self.show_stats, s),

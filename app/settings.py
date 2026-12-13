@@ -7,6 +7,9 @@ DEFAULTS = {
     "folder": DEFAULT_FOLDER,
     "format": "mp3",
     "quality": "192",
+    "mode": "audio",
+    "video_format": "mp4",
+    "video_quality": "1080p",
 }
 
 
@@ -27,12 +30,29 @@ def load_settings() -> dict:
     return data
 
 
-def save_settings(folder: str, fmt: str, quality: str = "192") -> None:
-    """Remember the last folder, format and quality between runs."""
+def save_settings(
+    folder: str,
+    fmt: str,
+    quality: str = "192",
+    mode: str = "audio",
+    video_format: str = "mp4",
+    video_quality: str = "1080p",
+) -> None:
+    """Remember the folder, mode and the format and quality chosen for each mode."""
     try:
         path = settings_path()
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
-            json.dump({"folder": folder, "format": fmt, "quality": quality}, f)
+            json.dump(
+                {
+                    "folder": folder,
+                    "format": fmt,
+                    "quality": quality,
+                    "mode": mode,
+                    "video_format": video_format,
+                    "video_quality": video_quality,
+                },
+                f,
+            )
     except OSError:
         pass
